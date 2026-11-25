@@ -42,7 +42,10 @@ with mlflow_falsify.locked_run():
 ```
 
 `TAMPERED` means the manifest changed between run start and verification —
-the goalpost moved mid-run. Post-hoc: `mlflow_falsify.verify_run(run_id)`.
+the goalpost moved mid-run — or that the file the run was bound to is no
+longer a manifest the reference implementation accepts (manifests are read
+with `falsify_prml.load_manifest`, as `falsify hash` reads them). Post-hoc:
+`mlflow_falsify.verify_run(run_id)`.
 Set `MLFLOW_FALSIFY_STRICT=1` to raise on FAIL/TAMPERED in CI.
 
 ## What gets tagged
