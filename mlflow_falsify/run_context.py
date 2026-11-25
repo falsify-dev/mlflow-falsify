@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-import yaml
+import warnings
 
 try:
     from mlflow.tracking.context.abstract_context import RunContextProvider
@@ -66,12 +66,22 @@ def _find_manifest(start: Optional[Path] = None) -> Optional[Path]:
 
 
 def _load_manifest(path: Path) -> Optional[Dict[str, Any]]:
+    """Read the manifest the way the reference implementation reads it.
+
+    Uses ``falsify_prml.load_manifest`` and ``falsify_prml.validate_manifest``,
+    so a file that ``falsify hash`` or ``falsify verify`` rejects is not used.
+    Never raises inside a run: returns None and emits a warning that names the
+    reason.
+    """
     try:
-        text = path.read_text(encoding="utf-8")
-        spec = yaml.safe_load(text)
-    except (OSError, yaml.YAMLError, UnicodeDecodeError):
+        from falsify_prml import load_manifest, validate_manifest
+        spec = load_manifest(str(path))
+    except (ImportError, OSError, ValueError) as exc:
+        warnings.warn(f"mlflow-falsify: manifest {path} not used: {exc}", stacklevel=2)
         return None
-    if not isinstance(spec, dict):
+    errors = validate_manifest(spec)
+    if errors:
+        warnings.warn(f"mlflow-falsify: manifest {path} not used: {errors[0]}", stacklevel=2)
         return None
     return spec
 

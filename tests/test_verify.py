@@ -93,3 +93,37 @@ def test_no_manifest_is_unverified(tracking):
     with mlflow.start_run() as run:
         mlflow.log_metric("accuracy", 0.9)
     assert mlflow_falsify.verify_run(run.info.run_id) == "UNVERIFIED"
+
+
+def _repeat_threshold(path):
+    lines = path.read_text().split("\n")
+    i = next(k for k, l in enumerate(lines) if l.startswith("threshold:"))
+    lines.insert(i, "threshold: 0.5")
+    path.write_text("\n".join(lines))
+
+
+def test_bound_run_with_a_rejected_manifest_is_tampered(tracking):
+    # The manifest is read the way the reference implementation reads it. A run
+    # bound to a valid manifest whose file now repeats a key (a second
+    # `threshold` above the original) is TAMPERED, not judged against a value.
+    with mlflow_falsify.locked_run() as run:
+        mlflow.log_metric("accuracy", 0.99)
+        _repeat_threshold(tracking / ".prml.yaml")
+    assert _tags(run.info.run_id)["prml.verdict"] == "TAMPERED"
+
+
+def test_bound_run_with_a_rejected_manifest_raises_in_strict_mode(tracking, monkeypatch):
+    monkeypatch.setenv("MLFLOW_FALSIFY_STRICT", "1")
+    with pytest.raises(mlflow_falsify.FalsifyVerdictError):
+        with mlflow_falsify.locked_run():
+            mlflow.log_metric("accuracy", 0.99)
+            _repeat_threshold(tracking / ".prml.yaml")
+
+
+def test_unbound_run_with_a_rejected_manifest_is_unverified(tracking):
+    _repeat_threshold(tracking / ".prml.yaml")
+    with mlflow.start_run() as run:
+        mlflow.log_metric("accuracy", 0.99)
+    with pytest.warns(UserWarning, match="duplicate key"):
+        verdict = mlflow_falsify.verify_run(run.info.run_id)
+    assert verdict == "UNVERIFIED"

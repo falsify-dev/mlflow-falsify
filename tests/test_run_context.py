@@ -261,3 +261,32 @@ class TestVersionSelfReport(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReferenceReaderTests(unittest.TestCase):
+    """The manifest is read with falsify_prml.load_manifest + validate_manifest."""
+
+    def _write(self, text: str) -> Path:
+        d = Path(tempfile.mkdtemp())
+        p = d / ".prml.yaml"
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def test_valid_manifest_hashes_as_the_reference_does(self) -> None:
+        from mlflow_falsify.run_context import _compute_tags
+        tags = _compute_tags(self._write(TV_001_YAML))
+        self.assertEqual(tags.get("prml.manifest_hash"), TV_001_HASH)
+
+    def test_repeated_key_is_not_used(self) -> None:
+        from mlflow_falsify.run_context import _compute_tags, _load_manifest
+        p = self._write(TV_001_YAML.replace("threshold: 0.85\n", "threshold: 0.5\nthreshold: 0.85\n"))
+        with self.assertWarnsRegex(UserWarning, "duplicate key"):
+            self.assertIsNone(_load_manifest(p))
+        with self.assertWarns(UserWarning):
+            self.assertNotIn("prml.manifest_hash", _compute_tags(p))
+
+    def test_anchor_is_not_used(self) -> None:
+        from mlflow_falsify.run_context import _load_manifest
+        p = self._write(TV_001_YAML.replace("seed: 42\n", "seed: &s 42\n"))
+        with self.assertWarnsRegex(UserWarning, "anchors and aliases"):
+            self.assertIsNone(_load_manifest(p))

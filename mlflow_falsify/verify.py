@@ -72,7 +72,8 @@ def verify_run(run_id: Optional[str] = None,
     """Verify `run_id` (default: the active run) against the PRML manifest.
 
     Returns the verdict string and tags the run. Never raises unless
-    MLFLOW_FALSIFY_STRICT=1 and the verdict is FAIL or TAMPERED.
+    MLFLOW_FALSIFY_STRICT=1 and the verdict is FAIL or TAMPERED. A run bound to
+    a manifest whose file the reference reader now rejects is TAMPERED.
     """
     import mlflow
     from mlflow.tracking import MlflowClient
@@ -100,16 +101,20 @@ def verify_run(run_id: Optional[str] = None,
         manifest_path = _find_manifest()
     if manifest_path is None:
         return _tag("UNVERIFIED")
+    run = client.get_run(run_id)
+    # The hash the run was bound to: prefer the tag the context provider set at
+    # run start; fall back to the hash locked_run() captured at entry.
+    bound = run.data.tags.get("prml.manifest_hash") or expected_hash
+
     spec = _load_manifest(manifest_path)
     if spec is None:
+        # The run was bound to a manifest, the file is still there, and the
+        # reference reader rejects it: it cannot be the file the run was bound to.
+        if bound and Path(manifest_path).is_file():
+            return _tag("TAMPERED")
         return _tag("UNVERIFIED")
 
-    run = client.get_run(run_id)
-
     # Tamper check: does the file still hash to what the run was bound to?
-    # Prefer the tag the context provider set at run start; fall back to the
-    # hash locked_run() captured at entry (provider may be absent).
-    bound = run.data.tags.get("prml.manifest_hash") or expected_hash
     if bound:
         try:
             current = manifest_hash(spec)
