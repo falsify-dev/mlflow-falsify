@@ -29,7 +29,7 @@ with mlflow.start_run():
 
 ### Verify the locked predicate at run end (0.3.0+)
 
-Tagging proves which bar the run was bound to; `locked_run` also checks it:
+Tagging records which bar the run was bound to; `locked_run` also checks it:
 
 ```python
 import mlflow, mlflow_falsify
